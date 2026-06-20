@@ -1,0 +1,12 @@
+{
+  "name": "bbmatch",
+  "version": "1.0.0",
+  "description": "Street basketball 3v3 matchmaker",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.3.0"
+  }
+}
