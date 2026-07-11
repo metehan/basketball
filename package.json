@@ -1,5 +1,5 @@
 {
-  "name": "bbmatch",
+  "name": "ball-for-all",
   "version": "1.0.0",
   "description": "Street basketball 3v3 matchmaker",
   "main": "server.js",
@@ -7,6 +7,19 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "better-sqlite3": "^11.3.0"
-  }
+    "better-sqlite3": "^12.11.1"
+  },
+  "devDependencies": {},
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/metehan/basketball.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/metehan/basketball/issues"
+  },
+  "homepage": "https://github.com/metehan/basketball#readme"
 }

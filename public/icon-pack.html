@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>OpenHoop · Icon Pack</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Inter:wght@500;600;700;900&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #f4efe6;
+    --paper: #ebe3d3;
+    --ink: #0a0a0a;
+    --court: #ff5a1f;
+    --court-2: #ffb800;
+    --good: #00a651;
+    --bad: #d50000;
+    --hard: #2d5bff;
+    --muted: #6b6b6b;
+    --shadow: 4px 4px 0 var(--ink);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Inter", system-ui, sans-serif;
+  }
+
+  .sheet {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 32px 20px 56px;
+  }
+
+  .hero {
+    display: grid;
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--court);
+  }
+
+  h1 {
+    margin: 0;
+    font-family: "Archivo Black", "Impact", sans-serif;
+    font-size: clamp(32px, 6vw, 64px);
+    line-height: 0.92;
+    text-transform: uppercase;
+  }
+
+  .sub {
+    max-width: 720px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 24px;
+  }
+
+  .chip {
+    border: 2px solid var(--ink);
+    background: white;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-weight: 800;
+    text-transform: uppercase;
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+
+  .panel {
+    border: 3px solid var(--ink);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.1)), var(--paper);
+    box-shadow: 6px 6px 0 var(--ink);
+    padding: 18px;
+    margin-bottom: 22px;
+  }
+
+  .panel h2 {
+    margin: 0 0 12px;
+    font-family: "Archivo Black", "Impact", sans-serif;
+    font-size: 22px;
+    text-transform: uppercase;
+  }
+
+  .swatches,
+  .grid {
+    display: grid;
+    gap: 14px;
+  }
+
+  .swatches {
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  }
+
+  .swatch {
+    border: 2px solid var(--ink);
+    background: white;
+    padding: 10px;
+  }
+
+  .swatch-sample {
+    height: 42px;
+    border: 2px solid var(--ink);
+    margin-bottom: 8px;
+  }
+
+  .swatch-name {
+    font-size: 12px;
+    font-weight: 900;
+    text-transform: uppercase;
+  }
+
+  .swatch-hex {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .grid {
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  }
+
+  .tile {
+    border: 2px solid var(--ink);
+    background: rgba(255, 255, 255, 0.55);
+    min-height: 128px;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 6px;
+    padding: 14px 10px 12px;
+    text-align: center;
+  }
+
+  .tile img {
+    width: 72px;
+    height: 72px;
+    object-fit: contain;
+  }
+
+  .tile-label {
+    font-size: 12px;
+    font-weight: 900;
+    text-transform: uppercase;
+  }
+
+  .tile-file {
+    margin-top: 4px;
+    font-size: 11px;
+    color: var(--muted);
+    word-break: break-word;
+  }
+</style>
+</head>
+<body>
+<main class="sheet">
+  <section class="hero">
+    <div class="eyebrow">Production PNG System</div>
+    <h1>OpenHoop<br/>Icon Pack</h1>
+    <p class="sub">
+      The app now serves these 96x96 transparent PNG icons from <strong>/assets/icons</strong>.
+      This page previews the real files used by navigation and app controls.
+    </p>
+  </section>
+
+  <div class="meta">
+    <div class="chip">70 canonical concepts</div>
+    <div class="chip">96x96 PNG</div>
+    <div class="chip">Transparent background</div>
+    <div class="chip">Source prompt: assets/icons/list.md</div>
+  </div>
+
+  <section class="panel">
+    <h2>Palette</h2>
+    <div class="swatches">
+      <div class="swatch">
+        <div class="swatch-sample" style="background:#0a0a0a;"></div>
+        <div class="swatch-name">Ink</div>
+        <div class="swatch-hex">#0a0a0a</div>
+      </div>
+      <div class="swatch">
+        <div class="swatch-sample" style="background:#f4efe6;"></div>
+        <div class="swatch-name">Paper</div>
+        <div class="swatch-hex">#f4efe6</div>
+      </div>
+      <div class="swatch">
+        <div class="swatch-sample" style="background:#ff5a1f;"></div>
+        <div class="swatch-name">Orange</div>
+        <div class="swatch-hex">#ff5a1f</div>
+      </div>
+      <div class="swatch">
+        <div class="swatch-sample" style="background:#ffb800;"></div>
+        <div class="swatch-name">Gold</div>
+        <div class="swatch-hex">#ffb800</div>
+      </div>
+      <div class="swatch">
+        <div class="swatch-sample" style="background:#00a651;"></div>
+        <div class="swatch-name">Good</div>
+        <div class="swatch-hex">#00a651</div>
+      </div>
+      <div class="swatch">
+        <div class="swatch-sample" style="background:#d50000;"></div>
+        <div class="swatch-name">Danger</div>
+        <div class="swatch-hex">#d50000</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Icons</h2>
+    <div class="grid" id="iconGrid"></div>
+  </section>
+</main>
+
+<script>
+  const ICONS = [
+    ['Home', 'home_x96.png'],
+    ['Courts', 'courts_x96.png'],
+    ['Team', 'team_x96.png'],
+    ['Games', 'games_x96.png'],
+    ['Inbox', 'inbox_x96.png'],
+    ['Messages', 'messages_x96.png'],
+    ['Friends', 'friends_x96.png'],
+    ['Forum', 'forum_x96.png'],
+    ['Profile', 'profile_x96.png'],
+    ['Menu', 'menu_x96.png'],
+    ['Close', 'close_x96.png'],
+    ['Back', 'back_x96.png'],
+    ['Basketball', 'basketball_x96.png'],
+    ['Full court', 'full-court_x96.png'],
+    ['Half court', 'half-court_x96.png'],
+    ['Court pin', 'court-pin_x96.png'],
+    ['City / location', 'city-location_x96.png'],
+    ['Search', 'search_x96.png'],
+    ['Filter', 'filter_x96.png'],
+    ['Camera', 'camera_x96.png'],
+    ['Upload photo', 'upload-photo_x96.png'],
+    ['Captain', 'captain_x96.png'],
+    ['Opponent', 'opponent_x96.png'],
+    ['Challenge', 'challenge_x96.png'],
+    ['Join team', 'join-team_x96.png'],
+    ['Leave team', 'leave-team_x96.png'],
+    ['Live / visible', 'live-visible_x96.png'],
+    ['Hidden / private', 'hidden-private_x96.png'],
+    ['Schedule', 'schedule_x96.png'],
+    ['Scoreboard', 'scoreboard_x96.png'],
+    ['Report score', 'report-score_x96.png'],
+    ['Confirm score', 'confirm-score_x96.png'],
+    ['Cancel game', 'cancel-game_x96.png'],
+    ['Delete', 'delete_x96.png'],
+    ['Trophy', 'trophy_x96.png'],
+    ['Direct message', 'direct-message_x96.png'],
+    ['Thread / discussion', 'thread-discussion_x96.png'],
+    ['Reply', 'reply_x96.png'],
+    ['Send', 'send_x96.png'],
+    ['Unread', 'unread_x96.png'],
+    ['Mark read', 'mark-read_x96.png'],
+    ['Notifications on', 'notifications-on_x96.png'],
+    ['Notifications off', 'notifications-off_x96.png'],
+    ['I get their updates', 'i-get-their-updates_x96.png'],
+    ['They get my updates', 'they-get-my-updates_x96.png'],
+    ['Add friend', 'add-friend_x96.png'],
+    ['Remove friend', 'remove-friend_x96.png'],
+    ['Positive tag', 'positive-tag_x96.png'],
+    ['Style tag', 'style-tag_x96.png'],
+    ['Safety warning', 'safety-warning_x96.png'],
+    ['Form level', 'form-level_x96.png'],
+    ['Level up', 'level-up_x96.png'],
+    ['Level down', 'level-down_x96.png'],
+    ['Win streak', 'win-streak_x96.png'],
+    ['Edit', 'edit_x96.png'],
+    ['Save', 'save_x96.png'],
+    ['More', 'more_x96.png'],
+    ['Settings', 'settings_x96.png'],
+    ['Add', 'add_x96.png'],
+    ['Remove', 'remove_x96.png'],
+    ['Check in now', 'check-in-now_x96.png'],
+    ['Check out', 'check-out_x96.png'],
+    ['Plan game', 'plan-game_x96.png'],
+    ['Calendar confirmed', 'calendar-confirmed_x96.png'],
+    ['Calendar cancelled', 'calendar-cancelled_x96.png'],
+    ['View thread', 'view-thread_x96.png'],
+    ['Open chat', 'open-chat_x96.png'],
+    ['Block / stop', 'block-stop_x96.png'],
+    ['Favorite / bookmark', 'favorite-bookmark_x96.png'],
+    ['Flag / report', 'flag-report_x96.png']
+  ];
+
+  const grid = document.getElementById('iconGrid');
+  grid.innerHTML = ICONS.map(([label, file]) => `
+    <div class="tile">
+      <img src="/assets/icons/${file}" alt="${label}" loading="lazy" decoding="async" />
+      <div class="tile-label">${label}</div>
+      <div class="tile-file">${file}</div>
+    </div>
+  `).join('');
+</script>
+</body>
+</html>

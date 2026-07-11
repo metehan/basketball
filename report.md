@@ -1,102 +1,324 @@
-# BBMatch — Project Review
+# Ball For All — Inconsistency and Safety Audit
 
-## What it is
+## Executive summary
 
-A single-binary 3v3 streetball matchmaker. Players self-claim an Elo tier, mark availability, find squads by power + schedule overlap, challenge each other, record and confirm scores, and climb a real Elo ladder. Stack is intentionally minimal: Node `http` + `better-sqlite3` on the server, vanilla HTML/CSS/JS in the browser, no build step.
+The mission, plan, README, and implementation describe four different stages of
+the product. The implementation contains meaningful parts of the planned
+prototype, but the README presents several planned behaviors as complete and the
+v1 checklist is not yet satisfied.
 
-**Stats:** ~3,900 lines across 6 files (server 772 / db 173 / seed 197 / app 1320 / css 1412 / html 23). DB currently has 101 users, 35 teams, 56 matches, 457 availability slots.
+The most urgent gap is player safety. Negative behavior signals are compatible
+with the mission: pretending dangerous fouls or hostile language do not exist
+would leave newcomers unprotected. The current problem is not the existence of
+negative tags. It is that their wording is uneven, their provenance is not
+enforced, and repeated safety signals do not change discovery or matchmaking.
 
-## What's good
+Recommended order of work:
 
-**Clear, opinionated product.** The README nails scope and the tier names ("Sunday Regular" → "World Class") have voice without being corny. The 8-tier self-claim ladder is a great UX choice — it solves the cold-start problem (real Elo needs matches; newcomers can't get matched) without being a gimmick, because claim-tier Elo is overwritten as soon as the player actually plays.
+1. Make safety tags trustworthy and use repeated signals to protect discovery.
+2. Resolve the Form-picker and public-status tensions with the mission.
+3. Make `plan.md` internally consistent, then finish or explicitly defer its v1
+   acceptance criteria.
+4. Rewrite `README.md` from verified behavior after those decisions are made.
 
-**Elo implementation is correct and tasteful.** `server.js:28-89`. Standard expected-score formula, margin-of-victory multiplier capped at 1.5×, K=32 base, team power recomputed as the rolling average of member Elos. The `peak_elo` / `last_elo_change` columns are a nice touch — the profile page leans on them well.
+## How this audit treats the sources
 
-**The dual-captain confirmation flow for per-player scoring is a standout.** `match_claims` rows carry `captain_a_confirmed` and `captain_b_confirmed` flags; the leaderboard only counts points where both are 1 (`server.js:692-705`). This prevents one captain from stuffing the stat sheet. The server-side enforcement (captain-only on submit, totals must add up to the agreed team score) is the right place for this logic.
+- `MISSION.md` defines product values and the emotional contract with players.
+- `plan.md` defines intended behavior and the current v1 acceptance criteria.
+- `README.md` claims what the repository currently does.
+- The schema, server, and client are executable ground truth for current
+  behavior.
 
-**Mobile-first CSS is genuinely good.** Fixed header + bottom nav, `100dvh`, `env(safe-area-inset-*)`, GPU promotion with `translateZ(0)`, `overscroll-behavior` and `touch-action` tuned to prevent rubber-band jitter on iOS. Brutalist aesthetic is consistent — chunky 4-6px shadows, high-contrast palette, Archivo Black for display. Not easy to pull off in 1,400 lines.
+An item marked **principle conflict** needs a product decision. **Internal
+contradiction** means the written plan disagrees with itself. **Missing
+implementation** means the plan is coherent but unfinished. **Unsafe enforcement
+gap** means the interface suggests a protection the server cannot guarantee.
+**Stale documentation** means the README describes behavior not present in code.
 
-**Schema and migrations are reasonable.** WAL journal mode, foreign keys on, sensible indices on `teams(looking, power)`, `matches(status, created_at)`, `availability(user_id)`, `messages(sender_id, recipient_id, created_at)`. The skill→Elo migration in `db.js:130-167` handles an older schema cleanly (copy + recreate rather than risky column rename).
+## Critical findings
 
-**Seed is realistic and reproducible.** 100 users with Elo ~N(1200, σ≈150), tier-appropriate name pools, varied roster sizes (1-8 players), mix of match statuses. Good for demos and tests.
+### 1. Safety tags cannot yet support safe filtering
 
-## What needs work
+**Classification:** Unsafe enforcement gap
 
-### Security — the biggest issue by far
+The plan says tags are left after a confirmed match, only for opponents, and are
+limited to one or two per opponent per match (`plan.md:137-140`,
+`plan.md:178-184`, `plan.md:204-210`). The current implementation does not
+preserve those guarantees:
 
-**Passwords are SHA-256 with a static, public salt.** `server.js:10-12`, `seed.js:6`. There is no per-user salt, no pepper, and no key stretching. SHA-256 is GPU-crackable at billions of hashes/sec; a static salt only stops rainbow tables, not attacks. With `better-sqlite3` you have synchronous bcrypt/scrypt/argon2 available trivially. The `.db`, `.db-shm`, and `.db-wal` files in the repo root also expose the entire user database to anyone who clones — credentials, messages, the lot. These should be in `.gitignore` (they're partially there) and passwords must not be readable from disk in recoverable form.
+- The client builds the picker from both teams and removes only the current
+  user, so teammates can be tagged (`public/app.js:1037-1045`).
+- The server accepts an optional `match_id` but does not verify that the match
+  exists, is finished, contains the rater, or places the rated player on the
+  opposing team (`server.js:346-366`).
+- The two-tag limit is checked per request, not per match. Repeated requests can
+  add more distinct tags (`server.js:353-365`).
+- The database uniqueness rule prevents the same rater from repeating the same
+  tag forever, but it does not establish valid match provenance
+  (`db.js:125-135`).
 
-**Session tokens are random but never invalidated.** `server.js:8,14-16,134-145,567`. A 24-byte hex token is fine cryptographically, but `SESSIONS` is an in-memory `Map` that grows forever — there's no logout-on-server, no expiry, no rotation. A leaked token is good until the process restarts. For a demo it's OK; for anything real you need server-side expiry and a logout endpoint that deletes the entry.
+This matters more for safety tags than ordinary style tags. A threshold cannot
+protect players fairly unless every contributing signal comes from a real,
+finished game and an eligible opponent.
 
-**Auth surface has holes.**
-- `getUser` at `server.js:18-25` does no rate limiting on login/register. Trivial to brute-force a known username list (`/api/users?q=` returns up to 20 names; the seed gives them away).
-- No CSRF protection on state-changing endpoints. The bearer header helps for XHR but the `Access-Control-Allow-Origin: *` (`server.js:103`) means any origin can call these APIs once it has a token. At minimum, scope that header to the actual origin or drop it entirely for same-origin deployments.
-- `/api/me` PATCH returns a 400 telling the client it's read-only (`server.js:156-161`) — fine, but there's no body validation on `/api/register` beyond non-empty; no length cap on username, no character whitelist, allowing very long strings or control characters into the DB.
+**Recommended resolution:** Require a valid finished `match_id`; verify that
+rater and rated player were opponents in that match; enforce a maximum of two
+tags for that rater/rated/match tuple in one transaction; and make the UI list
+only opponents. Preserve anonymity in player-facing responses while retaining
+server-side provenance for abuse prevention.
 
-**`renderBoardPost` and `renderThread` interpolate unescaped usernames into avatars (`public/app.js:1017, 1094`).** You do call `escape()` on `body`, but the seed-produced usernames are mostly fine — still, defense-in-depth would have `initial()` strip non-letters.
+**Decided resolution:** I agree implement this.
 
-### Elo & ranking correctness
+### 2. Repeated unsafe behavior has no protective effect
 
-**`applyEloToMatch` is not idempotent.** Running it twice on the same match double-counts. There's no check that prevents re-running (e.g., if `/api/matches/:id/score` is called twice). The `finished_at` is set once but `score_a`/`score_b` can be re-POSTed and the deltas apply again. Either reject re-scoring of finished matches or store and replay from a deltas log.
+**Classification:** Principle conflict and missing implementation
 
-**Per-player scoring and team Elo can disagree.** Player A on team 1 gets the team-average delta even if they scored 0 (and a benchwarmer who dropped 10 gets the same). For casual 3v3 this is probably fine, but the README's per-player claim flow implies individual stats matter — yet Elo doesn't reflect them. Either drop per-player scoring's pretensions of stats, or weight Elo by minutes-played/points-scored when you have confirmed claims.
+The mission explicitly asks whether a player played safely and says community
+signals should improve the next match (`MISSION.md:293-319`). It also says the
+system must help beginners find beginner-friendly games
+(`MISSION.md:345-365`). The plan currently keeps avoidance tags visible but out
+of filtering (`plan.md:190-214`), and the implementation filters teams only by
+power and optional city before sorting by schedule overlap
+(`server.js:451-489`).
 
-**Self-claim tier Elo is one-shot.** A player claims tier 8 (1700), never plays, and sits at 1700 forever, dominating match scoring when they finally do show. Consider: claim tier seeds a starting Elo, but require N matches before it stabilizes, or decay unplayed claims.
+That combination records dangerous behavior without using it to protect the
+next player.
 
-**`team_members` has no role constraint enforcement.** `db.js:37` says `role DEFAULT 'player'` but accepts anything. With multiple captains inserted by a race, you'd have two captains and no rule prevents it. Add `CHECK(role IN ('captain','player'))`.
+**Recommended resolution:** Treat the following as safety-related behavior,
+using gentle but unambiguous wording:
 
-**Captain identity can desync.** When the captain leaves (`/api/teams/:id/leave`), the team is deleted only if empty (`server.js:319-326`), but the next-most-senior member is never promoted. The team just becomes captain-less. Either pick a new captain automatically or surface this in the UI.
+| Current wording        | Recommended wording         |
+| ---------------------- | --------------------------- |
+| Plays rough            | Plays too physically        |
+| Trash talks            | Language can be unfriendly  |
+| Calls every foul       | Disputes calls often        |
+| Takes it too seriously | Game can become too intense |
 
-**`needs_claim` defaults to 0 for seeded users but 1 for self-registered ones** (`db.js:16`, `server.js:132`). The skip-claim path hits `/api/claim-elo` with `tier: 4` (`public/app.js:959`), which is fine, but `last_elo_change` is reset on skip — losing any prior delta. Minor.
+Activate protective filtering only when the same safety signal is submitted by
+three independent players across at least two verified finished matches. Once
+that threshold is reached, hide the affected player or team from everyone's
+default discovery results. Provide an explicit override with a clear aggregate
+warning; never reveal reporter identities.
 
-### Concurrency & data integrity
+`Ambitious` is not unsafe behavior. It appears in the runtime and README
+avoidance list (`server.js:110-116`, `public/app.js:132-136`,
+`README.md:97-101`) but not in either canonical list in the plan
+(`plan.md:161-168`, `plan.md:504-531`). Remove it from avoidance or reclassify
+it as a neutral style tag.
 
-**better-sqlite3 is synchronous, which is great for single-process Node, but there is no transaction around the read-modify-write of "submit claims then both-captains confirm."** A captain could POST `/claims` while the other is also POSTing. The `DELETE FROM match_claims WHERE match_id = ? AND team_id = ?` at `server.js:663` will wipe the other side's just-submitted data. Wrap the read+replace in a `db.transaction`.
+**Decided resolution:** I agree implement this. Each team have a player like this should be also marked with warning symbol.
 
-**`/api/teams/:id/join` catches the unique-constraint error generically** (`server.js:305-311`). If a non-unique-constraint error occurs (e.g., DB locked), it's misreported as "already on team."
+### 3. A single captain can finalize a score and Elo
 
-**No `ON DELETE CASCADE` on `teams.captain_id`.** Delete a user who is still a captain and the FK from `teams.captain_id → users.id` breaks the migration in `db.js` (`teams` table created with the FK but no cascade). Either cascade or null-out the captain on user delete.
+**Classification:** Missing implementation and documentation gap
 
-### API design
+The plan requires the opposing captain to confirm a reported team score before
+it becomes final (`plan.md:254-269`). Instead, the first captain's score request
+sets the match to `finished` and immediately applies Elo
+(`server.js:627-647`). The second confirmation flow applies only to per-player
+point claims (`server.js:890-947`), not the team result.
 
-**Route parsing is fragile.** Regex/startswith chains like `url.pathname.match(/^\/api\/teams\/\d+$/)` and `url.pathname.match(/^\/api\/teams\/\d+\/toggle$/)` (`server.js:249, 289, 299, 314, 372, 393, 524, 602, 624, 676`) — these are ordered by hand. The `/teams/:id` GET block is matched by `startsWith('/api/teams/')` AFTER the PATCH regex, which works because `parseInt` quietly returns NaN for `/toggle`, but a typo will silently route to 404. A tiny router (`map[method+path]`) would make this readable and testable.
+The README's narrower statement that both captains confirm before per-player
+statistics count is accurate (`README.md:77-85`), but it does not expose the
+more important fact that the team result and Elo are already final.
 
-**Inconsistent error shapes.** Some endpoints return `{ error: '...' }`, `/api/login` returns `{ error: 'invalid credentials' }` with 401, `/api/register` returns 400 on duplicate. This is fine, but `/api/teams/:id/join` returns 400 on duplicate, while `/api/teams` returns 400 with a different key style. Pick a contract.
+**Recommended resolution:** Separate `reported` from `finished`. Store the
+reporting captain and proposed score, show the other captain a confirmation
+card, and apply Elo only after confirmation. A rejected or expired report must
+not affect Elo.
 
-**The `/api/feed` query is doing a lot in JS** (`server.js:451-495`) — the `my_team_a`/`my_team_b` flags, the `outcome` decoration, the `COALESCE(m.finished_at, m.play_time, m.created_at)` ordering. This is readable but a per-row follow-up query would be cleaner as a single SQL with a CASE expression.
+**Decided resolution:** Implement this
 
-**`/api/users?q=` returns ELO of other users** (`server.js:588-598`). For a "find by username" endpoint used in DM search, exposing Elo is a leak that aids target selection (find the weakest player to harass). Consider returning the data only after the searcher is matched to the user, or just username + id.
+## Significant product conflicts
 
-### Client-side
+### 4. The fake negative Forms conflict with humane calibration
 
-**`renderMessages` mutates `state.openThread` to null on read but doesn't clear `activeThread`** (`public/app.js:1061-1067`). Once you open a thread from a DM button, you can never go back to the inbox view cleanly without a hard re-render — there's no back button inside the thread except the explicit one.
+**Classification:** Principle conflict
 
-**The tier ladder `ELO_TIERS` is duplicated client (`public/app.js:65-74`) and server (`server.js:33-42`).** Drift is inevitable. Since the server is the source of truth, expose `/api/tiers` and let the client fetch once.
+The mission rejects ladder language, harsh labels, public judgement, and the
+term “Bad player” (`MISSION.md:130-158`, `MISSION.md:264-319`,
+`MISSION.md:414-444`). The plan nevertheless defines a “form ladder,” shows
+`Bad`, `Off`, and `Average` as deliberately fake rows, calls hiding that fact a
+“load-bearing deception,” and lets raters select `Bad`
+(`plan.md:380-433`). The client implements that full rating picker under the
+heading “Rate [player]” (`public/app.js:1123-1153`).
 
-**`renderSchedule` is dead code.** Defined at `public/app.js:820-911` but never referenced anywhere in `render()` (`public/app.js:175-185`). The "Schedule / Court Time" tab promised by the README's "5 tabs: Board / Squad / Runs / Msgs / Me" (`README.md:32`) doesn't exist; it's only reachable if a future tab is wired up. Either ship the tab or delete ~90 lines.
+The intent—giving hesitant newcomers emotional room below the first real
+Form—is consistent with the mission. The mechanism is not. In the rating flow,
+selecting `Bad` is functionally labelling another player, not merely providing
+private context for one's own self-pick.
 
-**`renderFeed` is similarly dead.** `public/app.js:915`.
+**Recommended resolution:** Keep bounded self-placement and community
+calibration, but remove fake insulting rows from the rating flow. Ask directly
+whether the player's current Form seemed lower, about right, or higher, or show
+only the seven real Forms. If the self-pick needs visual space below `Steady`,
+use non-judgmental descriptions rather than a deception shared across two
+different workflows.
 
-**All event handlers are attached via `window.foo = ...` and inline `onclick`.** Works, but you can't audit "what fires on this page" without grepping strings. A small `addEventListener` on delegation roots would scale better and survive a future framework migration.
+**Decided resolution:** Bad form doesn't mean bad player. You are being too gentle and no one can have "bad form".
 
-**Elo `peak_elo` is updated in `applyEloToMatch` using `MAX(peak_elo, elo + ?)`** (`server.js:70`) — but `elo` here is the value *before* the delta is applied, so `peak_elo` is being compared against `elo` not `elo + delta`. Wait — re-reading: it's `elo + ?` (the new value) inside the MAX. Correct. Just hard to read; a comment would help.
+### 5. Technical ratings and records are more prominent than the mission allows
 
-**CSS uses `100dvh` correctly but `html { overflow: hidden }` plus `body { overflow: hidden }` plus `.app { overflow-y: auto }`** (`style.css:23,42-51,67-78`) — three nested scroll contexts is fragile on Android Chrome where dynamic viewport behavior is uneven. Worth testing on a low-end Android before shipping.
+**Classification:** Principle conflict
 
-### Operational
+The mission says players should see Form rather than a technical rating, rejects
+a visible loss record, and says win/loss records must not become identity
+(`MISSION.md:199-220`, `MISSION.md:321-343`, `MISSION.md:395-412`,
+`MISSION.md:481-501`). The profile shows exact last-game Elo change, wins,
+losses, and peak Elo (`public/app.js:1382-1419`). Its recent-games section adds a
+prominent win/loss bar and labels each result `WIN` or `LOSS`
+(`public/app.js:1428-1478`). The authenticated user-profile API also returns
+exact Elo, peak Elo, wins, and losses for any requested user
+(`server.js:309-331`).
 
-- No structured logging. `console.error(e)` at `server.js:765` and one `console.log` on listen.
-- No graceful shutdown. `SIGTERM` kills in-flight requests and loses the `SESSIONS` map (acceptable for sessions, but matches in mid-confirm could leave half-applied state).
-- The WAL files are committed to the repo (`bbmatch.db`, `bbmatch.db-shm`, `bbmatch.db-wal`). Either `.gitignore` all three or only commit the schema, not data. Right now anyone with repo access gets all passwords (in sha256, but crackable).
-- No tests. For a deterministic system with a clear Elo formula and migration logic, this is the single highest-ROI addition. A 50-line test file that asserts Elo moves in expected directions and that migrations are reversible would catch the obvious regressions.
+The plan itself asks for W/L and `+/- Elo` in match history
+(`plan.md:304-312`), so this is not merely unfinished code; product intent is
+split.
 
-## Priority recommendations
+**Recommended resolution:** Decide whether records are private utility or
+public identity. A mission-aligned default would keep scores in personal match
+history, show Form movement without exact Elo, remove numeric peak Elo, and not
+return technical ratings from other-player profile endpoints. Team-level
+results can remain available where they are needed to understand a specific
+game.
 
-1. **Switch password hashing to argon2id (or bcrypt).** One-line change, eliminates the largest single risk.
-2. **Gitignore the .db files and add a fixture-loading path for development.**
-3. **Wrap the claims submit+confirm in a transaction** and reject re-scoring of finished matches.
-4. **Make `/api/tiers` the source of truth**, delete the client copy, ship the Schedule tab or delete its code.
-5. **Add basic tests** — Elo math, migration smoke test, auth round-trip.
-6. **Rate-limit `/api/login` and `/api/register`** — even a per-IP token bucket in a `Map` is enough for v1.
+**Decided resolution:** Records can be public no problem. So users should be able to see their competitors for the matches. We don't want to mark players but game as it's nature competitive. Hiding losses won't help good matchmaking. If a team in win streak we can praise them thats also fine praising someone doesn't mean saying others you are bad.
 
-The bones here are good: the product idea is clear, the schema is sane, the Elo logic is sound, and the front-end is genuinely nice to look at for ~1,300 lines of vanilla JS. The work to get it production-ready is concentrated in security and one or two correctness fixes — not a rewrite.
+## Internal contradictions in `plan.md`
+
+### 6. Vouching rules describe incompatible thresholds
+
+**Classification:** Internal contradiction and missing enforcement
+
+The flow says any player can rate after the newcomer's third match and the
+player becomes vouched after two ratings (`plan.md:96-108`). The edge-case rules
+then require three ratings to converge, at least two different opposing teams,
+and raters with five confirmed matches (`plan.md:110-118`). The README combines
+parts of both versions (`README.md:107-113`).
+
+Current code implements a third version:
+
+- A rater must be `vouched`, which is not the same as having five confirmed
+  matches (`server.js:369-378`).
+- A rated player does not need three completed matches before appearing in the
+  pending list (`server.js:409-430`).
+- The rater only needs one historical finished game against the player; the
+  submitted optional match is not verified (`server.js:383-396`).
+- The player is snapped and vouched as soon as two ratings exist
+  (`server.js:184-203`).
+- Different opposing teams are not required.
+
+**Recommended resolution:** Write one canonical rule before changing code. The
+current product direction implies: prompt only after the rated player's third
+finished match; require raters to have five confirmed matches; accept at most
+three verified opponent ratings; require ratings from at least two opposing
+teams; and state explicitly whether snapping occurs at two or three. If early
+snap at two is retained, remove “require 3 ratings to converge.”
+
+**Decided resolution:** Three is enough. No need for five matches. 
+
+### 7. Reports are simultaneously out of scope and required for v1
+
+**Classification:** Internal contradiction
+
+The plan excludes moderation tools, report buttons, and dispute resolution
+(`plan.md:36-53`) but later requires a “this score is wrong” report for v1
+(`plan.md:275-284`, `plan.md:549-554`).
+
+**Recommended resolution:** Distinguish a bounded score-dispute signal from a
+general moderation system. Keep full moderation out of scope, but explicitly
+include score rejection and safety-tag provenance because both protect match
+integrity.
+
+**Decided resolution:** Since both captains agree with the score no need for dispute resolution. If captains are not agreeing we can hide the match from history. 
+
+### 8. The canonical tag list has drifted
+
+**Classification:** Internal contradiction and stale documentation
+
+Both lists in the plan contain 17 tags and omit `Ambitious`
+(`plan.md:142-168`, `plan.md:504-531`). The README and runtime contain 18 tags
+by adding `Ambitious` to avoidance (`README.md:87-105`, `server.js:92-117`).
+
+The README also claims positive tags appear first and can be used as an
+opponent whitelist (`README.md:103-105`). The server orders profile tags only by
+count (`server.js:334-343`), the client renders that order unchanged
+(`public/app.js:1375-1409`), and team discovery has no tag parameter or filter
+(`server.js:451-489`).
+
+**Recommended resolution:** Adopt one versioned canonical list shared by the
+server and client. Split it into positive, neutral style, and safety behavior;
+then document separately which categories affect discovery.
+
+**Decided resolution:** Give me more details don't do anything. 
+
+## Missing v1 implementation
+
+The following items are coherent planned work but are not present in current
+ground truth:
+
+| Planned capability                                              | Evidence of intent                                      | Current ground truth                                                                                                                                                                                        |
+| --------------------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Games this week, geolocation, coordinates, and distance sorting | `plan.md:216-252`, `plan.md:570-590`                    | Teams store only city/court and discovery sorts by Form plus availability (`db.js:22-34`, `server.js:451-489`). Repository search finds no geolocation, coordinates, distance, or haversine implementation. |
+| Tap-counter scoring                                             | `plan.md:275-280`, `plan.md:579-580`                    | Team and player scores use numeric inputs (`public/app.js:913-935`, `public/app.js:965-1003`).                                                                                                              |
+| Rescheduling and cancellation reasons                           | `plan.md:260-263`, `plan.md:542-545`                    | Cancellation takes no body and stores only `cancelled` (`server.js:650-662`, `public/app.js:1028-1034`).                                                                                                    |
+| Seven-day expiry and stale-claim archival                       | `plan.md:267-269`, `plan.md:549-553`                    | No expiry/archive state or job exists in the match schema or routes (`db.js:46-60`, `server.js:612-700`).                                                                                                   |
+| Attendance and wrong-score signals                              | `plan.md:281-284`, `plan.md:552-554`                    | No attendance or dispute fields/routes exist in `db.js:46-60` or the match routes at `server.js:612-700`.                                                                                                   |
+| Rematch action                                                  | `plan.md:304-310`, `plan.md:542-544`                    | Finished game cards offer only tagging and chat (`public/app.js:817-865`).                                                                                                                                  |
+| “Players I've played” list                                      | `plan.md:311-312`, `plan.md:542-545`                    | The profile contains Form, tags, and recent games only (`public/app.js:1371-1425`).                                                                                                                         |
+| Positive-tag and safety filtering                               | `plan.md:190-214`, `plan.md:567-568`, `plan.md:583-584` | Discovery accepts power and city criteria only (`server.js:451-489`).                                                                                                                                       |
+| Structured fill-in card tied to a partial roster                | `plan.md:222-231`, `plan.md:288-302`                    | `looking` exists as a generic board-post kind, but posts have only author, kind, body, and timestamp (`db.js:81-92`).                                                                                       |
+
+The v1 checklist therefore is not complete. In particular, items 4, 5, 6, and
+8 in `plan.md:570-590` are only partial or absent.
+
+## Confirmed implementation
+
+The documentation should not undersell what is already present:
+
+- Seven real Forms, plus/minus labels, bounded self-claim, and the current fake
+  rows are implemented (`server.js:29-83`, `public/app.js:316-351`).
+- City is stored on teams and can filter team discovery (`db.js:22-34`,
+  `server.js:451-489`). This is manual city filtering, not “near me.”
+- Four board post kinds and client filters exist (`db.js:81-92`,
+  `server.js:780-811`, `public/app.js:1163-1246`).
+- Per-match group chat is implemented and membership-gated
+  (`db.js:152-160`, `server.js:665-699`).
+- Tags, aggregate profile display, and basic community ratings exist
+  (`db.js:122-150`, `server.js:334-430`, `public/app.js:1036-1160`). Their
+  safety and eligibility constraints remain incomplete as described above.
+- The profile has a recent game history and a vouched badge
+  (`public/app.js:1371-1478`). Rematch and played-player discovery do not exist.
+- Board seed data, European cities, and courts have replaced the earlier
+  US-only seed direction (`seed.js:57-65`, `seed.js:310-347`).
+
+## README and previous-review drift
+
+`README.md` currently mixes implemented behavior with intended behavior. Its
+strongest inaccurate claims are positive-first tag display, positive-tag
+whitelisting, and the exact community-rating eligibility rules
+(`README.md:87-113`). These should be moved to a “planned” section or removed
+until enforced.
+
+This audit replaces the previous project review because that review described
+the pre-Form codebase, obsolete tier names, older line counts, and defects that
+have since changed. For example, current scoring rejects rescoring a finished
+match (`server.js:627-647`), claim replacement is now transactional
+(`server.js:890-931`), and Forms are exposed by the server rather than existing
+only as a client constant (`server.js:238-249`, `public/app.js:48-56`). Security
+observations from the old review may still be valid, but they are outside this
+mission/plan/ground-truth audit and should be re-audited separately rather than
+copied forward as current fact.
+
+## Reconciliation sequence
+
+1. Update the mission and plan together to state that observable harmful
+   behavior must be signalled humanely and can trigger protective filtering.
+2. Make tag provenance enforceable, adopt the revised wording, and implement
+   the three-independent-player/two-finished-match threshold.
+3. Resolve the Form picker, vouch threshold, public records, and score
+   confirmation decisions before further implementation.
+4. Implement or explicitly defer each remaining v1 checklist item; do not call
+   the prototype v1-ready while the checklist remains partly aspirational.
+5. Rewrite the README last, describing only verified current behavior and
+   linking to `plan.md` for future work.

@@ -1,4 +1,6 @@
 node_modules/
+assets/
+.archive/
 *.db-shm
 *.db-wal
 .DS_Store
